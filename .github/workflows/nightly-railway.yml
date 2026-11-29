@@ -52,46 +52,29 @@ jobs:
             echo "::endgroup::"
           }
 
-          extract_railway_relations() {
+          extract_railway_data() {
             local slug="$1"
             local url="$2"
             local output="$3"
             local source="downloads/${slug}.osm.pbf"
-            local route_relations="work/${slug}-type-route.osm.pbf"
-            local railway_relations="work/${slug}-route-railway.osm.pbf"
-            local allowed_network_relations="work/${slug}-allowed-network.osm.pbf"
-            local missing_network_relations="work/${slug}-missing-network.osm.pbf"
 
             download_file "${url}" "${source}"
 
             echo "::group::Extract ${output}"
-            echo "Filter route relations from ${source}"
-            osmium tags-filter -O -o "${route_relations}" "${source}" r/type=route
-            echo "Filter railway route relations from ${route_relations}"
-            osmium tags-filter -O -o "${railway_relations}" "${route_relations}" r/route=railway
-            echo "Filter allowed railway networks from ${railway_relations}"
-            osmium tags-filter -O -o "${allowed_network_relations}" "${railway_relations}" 'r/network=中国铁路,台灣高鐵,臺鐵'
-            echo "Filter railway relations without a network tag from ${railway_relations}"
-            osmium tags-filter -i -O -o "${missing_network_relations}" "${railway_relations}" r/network
-            echo "Filter tasks done"
-            echo "Merge filtered railway relations into ${output}"
-            osmium merge -O -o "${output}" \
-              "${allowed_network_relations}" \
-              "${missing_network_relations}"
+            echo "Filter railway tracks, stations, and route relations from ${source}"
+            osmium tags-filter -O -o "${output}" "${source}" \
+              w/railway=rail \
+              n/railway=station,halt,junction \
+              r/route=railway
             test -s "${output}"
             echo "Getting fileinfo"
             osmium fileinfo "${output}"
-            rm -f \
-              "${source}" \
-              "${route_relations}" \
-              "${railway_relations}" \
-              "${allowed_network_relations}" \
-              "${missing_network_relations}"
+            rm -f "${source}"
             echo "Task done"
             echo "::endgroup::"
           }
 
-          extract_railway_relations \
+          extract_railway_data \
             "china-source" \
             "https://download.geofabrik.de/asia/china-latest.osm.pbf" \
             "work/railway-china-source.osm.pbf"
@@ -135,7 +118,7 @@ jobs:
 
           for region in "${regions[@]}"; do
             IFS="|" read -r slug url <<< "${region}"
-            extract_railway_relations \
+            extract_railway_data \
               "china-${slug}" \
               "${url}" \
               "out/railway-china-${slug}.osm.pbf"
@@ -172,7 +155,7 @@ jobs:
 
             jq -c -n \
               --arg name "$(basename "${asset}")" \
-              --arg path "${asset}" \
+              --arg path "$(basename "${asset}")" \
               --arg sha256 "${sha256}" \
               --slurpfile osmium_fileinfo "${info_file}" \
               '{
